@@ -68,6 +68,8 @@ describe(MODEL_ID, () => {
         assert.ok(components.display)
         assert.ok(components.bell)
         assert.ok(components.light_brightness)
+        assert.ok(components.auto_dry)
+        assert.ok(components.auto_dry_remaining)
         assert.deepEqual(components.swing.options, ['Space', 'Multi', 'Focus', 'Up-down'])
         assert.deepEqual(components.light_color.options, [
             'White',
@@ -99,6 +101,27 @@ describe(MODEL_ID, () => {
         assert.equal(properties['bucket_light-'], 'OFF')
         assert.equal(properties['bucket_full-'], 'OFF') // 0x186=0 seeds the sensor
         assert.equal(properties['off_timer-'], 0)
+        assert.equal(properties['auto_dry-'], 'Off') // 0x20e=0 in this capture
+        assert.equal(properties['auto_dry_remaining-'], 0)
+        dev.drop()
+    })
+
+    test('auto dry sensors decode the live-mapped enum and remaining minutes', () => {
+        const { ha, dev } = makeDevice()
+
+        // Live capture: the KR app's 10/30/60 min options report 2/3/4.
+        dev.processKeyValue(0x20e, 2)
+        assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], '10 min')
+        dev.processKeyValue(0x20e, 3)
+        assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], '30 min')
+        dev.processKeyValue(0x20e, 4)
+        assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], '60 min')
+        dev.processKeyValue(0x20e, 253) // 스마트건조
+        assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], 'Smart')
+        dev.processKeyValue(0x225, 10) // drying countdown starts after power-off
+        assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry_remaining-'], 10)
+        dev.processKeyValue(0x20e, 0)
+        assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], 'Off')
         dev.drop()
     })
 
