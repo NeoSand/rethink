@@ -48,6 +48,16 @@ export default class Device extends DhumDevice {
             display: true,
             bell: true,
             lightBrightness: true,
+            autoDry: [
+                // model.json airState.miscFuncState.autoDry (0x20e); the live
+                // unit reports 253 (Smart) permanently — panel-side setting.
+                [0, 'Off'],
+                [1, 'Step 1'],
+                [2, 'Step 2'],
+                [3, 'Step 3'],
+                [4, 'Step 4'],
+                [253, 'Smart'],
+            ],
             swing: [
                 [0, 'Space'],
                 [1, 'Multi'],

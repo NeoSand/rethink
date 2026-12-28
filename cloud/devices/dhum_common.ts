@@ -38,6 +38,12 @@ export type DhumFeatures = {
     lightBrightness?: boolean
     /** Bucket light color select on 0x3e0; table is model specific. */
     lightColor?: DhumEnumTable
+    /**
+     * Auto-dry (패널 설정) sensor on 0x20e plus remaining minutes on 0x225.
+     * Read-only: autoDry is absent from the official ControlDevice write
+     * contract for these models, so no select/switch is exposed.
+     */
+    autoDry?: DhumEnumTable
     /** Off timer upper bound in hours (app UI limit); defaults to 9. */
     offTimerMaxHours?: number
 }
@@ -58,6 +64,7 @@ export type DhumProfile = {
     combinedInitialResponse?: boolean
     swing?: ExpandedEnumTable
     lightColor?: ExpandedEnumTable
+    autoDry?: ExpandedEnumTable
     features: DhumFeatures
 }
 
@@ -100,6 +107,7 @@ export function defineDhumProfile(definition: DhumProfileDefinition): DhumProfil
         combinedInitialResponse: definition.combinedInitialResponse,
         swing: features.swing ? expandEnumTable(features.swing) : undefined,
         lightColor: features.lightColor ? expandEnumTable(features.lightColor) : undefined,
+        autoDry: features.autoDry ? expandEnumTable(features.autoDry) : undefined,
         features,
     }
 }
@@ -193,6 +201,22 @@ export default class Device extends TLVDevice {
                     state_class: 'measurement',
                     state_topic: '$this/temperature-',
                 },
+                auto_dry: {
+                    platform: 'sensor',
+                    unique_id: '$deviceid-auto_dry',
+                    name: 'Auto dry',
+                    icon: 'mdi:air-filter',
+                    state_topic: '$this/auto_dry-',
+                },
+                auto_dry_remaining: {
+                    platform: 'sensor',
+                    unique_id: '$deviceid-auto_dry_remaining',
+                    name: 'Auto dry remaining',
+                    icon: 'mdi:timer-sand',
+                    device_class: 'duration',
+                    unit_of_measurement: 'min',
+                    state_topic: '$this/auto_dry_remaining-',
+                },
                 child_lock: {
                     platform: 'switch',
                     unique_id: '$deviceid-child_lock',
@@ -243,6 +267,10 @@ export default class Device extends TLVDevice {
         if (!features.bell) delete config.components.bell
         if (!features.lightBrightness) delete config.components.light_brightness
         if (!features.lightColor) delete config.components.light_color
+        if (!features.autoDry) {
+            delete config.components.auto_dry
+            delete config.components.auto_dry_remaining
+        }
 
         // power (0x1f7) - registered as humidifier-power; we wire bare state/command below
         this.addField(
@@ -467,6 +495,28 @@ export default class Device extends TLVDevice {
                 comp: 'light_color',
                 read_xform: (raw) => this.profile().lightColor?.toHa[raw] ?? 'unknown',
                 write_xform: (val) => this.profile().lightColor?.toClip[String(val).toLowerCase()],
+            })
+        }
+
+        if (features.autoDry) {
+            // auto-dry mode (0x20e): 0=off, 1..4=step, 253=smart. Panel-side
+            // setting — the official cloud contract has no write for it on
+            // this model family, so it is exposed read-only.
+            this.addField(config, {
+                id: 0x20e,
+                name: '',
+                comp: 'auto_dry',
+                writable: false,
+                read_xform: (raw) => this.profile().autoDry?.toHa[raw] ?? 'unknown',
+            })
+            // remaining drying minutes (0x225); counts down after power-off,
+            // 0 while running (model.json: airState.miscFuncState
+            // .autoDryRemainTime, 0..4000).
+            this.addField(config, {
+                id: 0x225,
+                name: '',
+                comp: 'auto_dry_remaining',
+                writable: false,
             })
         }
 
