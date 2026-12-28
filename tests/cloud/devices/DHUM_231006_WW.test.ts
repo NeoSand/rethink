@@ -106,10 +106,17 @@ describe(MODEL_ID, () => {
         dev.drop()
     })
 
-    test('auto dry sensors decode the model enum and remaining minutes', () => {
+    test('auto dry sensors decode the live-mapped enum and remaining minutes', () => {
         const { ha, dev } = makeDevice()
 
-        dev.processKeyValue(0x20e, 253) // the live unit sits on Smart permanently
+        // Live capture: the KR app's 10/30/60 min options report 2/3/4.
+        dev.processKeyValue(0x20e, 2)
+        assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], '10 min')
+        dev.processKeyValue(0x20e, 3)
+        assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], '30 min')
+        dev.processKeyValue(0x20e, 4)
+        assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], '60 min')
+        dev.processKeyValue(0x20e, 253) // 스마트건조
         assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], 'Smart')
         dev.processKeyValue(0x225, 10) // drying countdown starts after power-off
         assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry_remaining-'], 10)

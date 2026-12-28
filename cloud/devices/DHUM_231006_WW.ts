@@ -49,13 +49,15 @@ export default class Device extends DhumDevice {
             bell: true,
             lightBrightness: true,
             autoDry: [
-                // model.json airState.miscFuncState.autoDry (0x20e); the live
-                // unit reports 253 (Smart) permanently — panel-side setting.
+                // model.json airState.miscFuncState.autoDry (0x20e), labels
+                // corrected against live app traffic: Off → 0, 10 min → 2,
+                // 30 min → 3, 60 min → 4, 스마트건조 → 253. Value 1 (STEP1)
+                // is not offered by the KR app.
                 [0, 'Off'],
                 [1, 'Step 1'],
-                [2, 'Step 2'],
-                [3, 'Step 3'],
-                [4, 'Step 4'],
+                [2, '10 min'],
+                [3, '30 min'],
+                [4, '60 min'],
                 [253, 'Smart'],
             ],
             swing: [
