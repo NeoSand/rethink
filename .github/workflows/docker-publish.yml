@@ -10,7 +10,7 @@ on:
     release:
         types:
             - published
-    # Manual builds from any ref (fork plumbing: branch test images).
+    # Manual builds from any ref (fork plumbing: branch test images). Register me.
     workflow_dispatch:
         inputs:
             ref:
