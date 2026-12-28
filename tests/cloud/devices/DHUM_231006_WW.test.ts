@@ -19,6 +19,7 @@ const MODES = [
     ['Silent', 19],
     ['Intensive', 20],
     ['Quick', 85],
+    ['Custom', 22],
 ] as const
 
 const FANS = [
@@ -60,7 +61,24 @@ describe(MODEL_ID, () => {
         assert.ok(components.uv_nano)
         assert.ok(components.bucket_light)
         assert.ok(components.off_timer)
-        assert.equal(components.bucket_full, undefined)
+        assert.equal(components.off_timer.max, 8)
+        assert.ok(components.bucket_full)
+        assert.ok(components.temperature)
+        assert.ok(components.child_lock)
+        assert.ok(components.display)
+        assert.ok(components.bell)
+        assert.ok(components.light_brightness)
+        assert.deepEqual(components.swing.options, ['Space', 'Multi', 'Focus', 'Up-down'])
+        assert.deepEqual(components.light_color.options, [
+            'Marine Blue',
+            'Long Green',
+            'Salmon Pink',
+            'Lavender',
+            'Sky',
+            'Sunlight',
+            'Magenta Pink',
+            'White',
+        ])
         dev.drop()
     })
 
@@ -137,6 +155,52 @@ describe(MODEL_ID, () => {
         dev.setProperty('humidifier-mode', 'not-a-mode')
         dev.setProperty('fan_speed-', 'not-a-fan')
         assert.equal(thinq.outbox.length, 0)
+        dev.drop()
+    })
+
+    test('KR extension fields decode as captured from the live unit', () => {
+        const { ha, dev } = makeDevice()
+        const properties = ha.devices[DEVICE_ID]!.properties
+
+        dev.processKeyValue(0x1fd, 49) // 24.5°C
+        dev.processKeyValue(0x189, 2) // Focus
+        dev.processKeyValue(0x3a9, 1) // child lock on
+        dev.processKeyValue(0x21f, 1) // display off (inverted)
+        dev.processKeyValue(0x3a0, 1) // button sound off (inverted)
+        dev.processKeyValue(0x185, 120) // 60%
+        dev.processKeyValue(0x3e0, 3) // Lavender
+        dev.processKeyValue(0x2b2, 1) // bucket full mirror of 0x186
+
+        assert.equal(properties['temperature-'], 24.5)
+        assert.equal(properties['swing-'], 'Focus')
+        assert.equal(properties['child_lock-'], 'ON')
+        assert.equal(properties['display-'], 'OFF')
+        assert.equal(properties['bell-'], 'OFF')
+        assert.equal(properties['light_brightness-'], 60)
+        assert.equal(properties['light_color-'], 'Lavender')
+        assert.equal(properties['bucket_full-'], 'ON')
+        dev.drop()
+    })
+
+    test('KR extension writes encode the captured wire shapes', () => {
+        const { thinq, dev } = makeDevice()
+        thinq.emit('data', buf(VALUES_RESPONSE_HEX))
+        thinq.resetRecorder()
+
+        dev.setProperty('humidifier-mode', 'Custom')
+        assert.deepEqual(writtenFields(thinq), [
+            { t: 0x1f9, v: 22 },
+            { t: 0x1f7, v: 1 },
+        ])
+
+        dev.setProperty('light_brightness-', '60')
+        assert.deepEqual(writtenFields(thinq), [{ t: 0x185, v: 120 }])
+
+        dev.setProperty('display-', 'ON')
+        assert.deepEqual(writtenFields(thinq), [{ t: 0x21f, v: 0 }])
+
+        dev.setProperty('swing-', 'Focus')
+        assert.deepEqual(writtenFields(thinq)[0], { t: 0x189, v: 2 })
         dev.drop()
     })
 })

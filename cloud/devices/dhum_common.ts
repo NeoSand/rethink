@@ -24,6 +24,22 @@ export type DhumFeatures = {
     bucketLight?: boolean
     bucketFull?: boolean
     offTimer?: boolean
+    /** Air direction select (0x189); table is model specific. */
+    swing?: DhumEnumTable
+    /** Temperature sensor on 0x1fd, wire value is °C×2. */
+    temperature?: boolean
+    /** Child lock switch on 0x3a9. */
+    childLock?: boolean
+    /** Display (screen) switch on 0x21f, inverted: 0=on. */
+    display?: boolean
+    /** Button sound switch on 0x3a0, inverted: 0=on. */
+    bell?: boolean
+    /** Bucket light brightness number on 0x185, wire value is %×2. */
+    lightBrightness?: boolean
+    /** Bucket light color select on 0x3e0; table is model specific. */
+    lightColor?: DhumEnumTable
+    /** Off timer upper bound in hours (app UI limit); defaults to 9. */
+    offTimerMaxHours?: number
 }
 
 type ExpandedEnumTable = {
@@ -40,6 +56,8 @@ export type DhumProfile = {
     lowFanClip: number
     /** Initial response carries both capability rows and live state. */
     combinedInitialResponse?: boolean
+    swing?: ExpandedEnumTable
+    lightColor?: ExpandedEnumTable
     features: DhumFeatures
 }
 
@@ -73,13 +91,16 @@ function expandEnumTable(table: DhumEnumTable): ExpandedEnumTable {
 
 /** Build every derived lookup from the two model-specific wire tables. */
 export function defineDhumProfile(definition: DhumProfileDefinition): DhumProfile {
+    const features = definition.features ?? {}
     return {
         modes: expandEnumTable(definition.modes),
         fans: expandEnumTable(definition.fans),
         silentModes: new Set(definition.silentModes),
         lowFanClip: definition.lowFanClip,
         combinedInitialResponse: definition.combinedInitialResponse,
-        features: definition.features ?? {},
+        swing: features.swing ? expandEnumTable(features.swing) : undefined,
+        lightColor: features.lightColor ? expandEnumTable(features.lightColor) : undefined,
+        features,
     }
 }
 
@@ -156,6 +177,58 @@ export default class Device extends TLVDevice {
                     payload_off: 'OFF',
                     state_topic: '$this/bucket_full-',
                 },
+                swing: {
+                    platform: 'select',
+                    unique_id: '$deviceid-swing',
+                    name: 'Air direction',
+                    icon: 'mdi:arrow-expand-vertical',
+                    options: [...(this.profile().swing?.options ?? [])],
+                },
+                temperature: {
+                    platform: 'sensor',
+                    unique_id: '$deviceid-temperature',
+                    name: 'Temperature',
+                    device_class: 'temperature',
+                    unit_of_measurement: '°C',
+                    state_class: 'measurement',
+                    state_topic: '$this/temperature-',
+                },
+                child_lock: {
+                    platform: 'switch',
+                    unique_id: '$deviceid-child_lock',
+                    name: 'Child lock',
+                    icon: 'mdi:lock',
+                },
+                display: {
+                    platform: 'switch',
+                    unique_id: '$deviceid-display',
+                    name: 'Display',
+                    icon: 'mdi:monitor-screenshot',
+                },
+                bell: {
+                    platform: 'switch',
+                    unique_id: '$deviceid-bell',
+                    name: 'Button sound',
+                    icon: 'mdi:volume-high',
+                },
+                light_brightness: {
+                    platform: 'number',
+                    unique_id: '$deviceid-light_brightness',
+                    name: 'Bucket light brightness',
+                    icon: 'mdi:brightness-7',
+                    unit_of_measurement: '%',
+                    min: 20,
+                    max: 100,
+                    step: 20,
+                    mode: 'slider',
+                },
+                light_color: {
+                    platform: 'select',
+                    unique_id: '$deviceid-light_color',
+                    name: 'Bucket light color',
+                    icon: 'mdi:palette',
+                    options: [...(this.profile().lightColor?.options ?? [])],
+                },
             },
         })
         const features = this.profile().features
@@ -163,6 +236,13 @@ export default class Device extends TLVDevice {
         if (!features.uvNano) delete config.components.uv_nano
         if (!features.bucketLight) delete config.components.bucket_light
         if (!features.bucketFull) delete config.components.bucket_full
+        if (!features.swing) delete config.components.swing
+        if (!features.temperature) delete config.components.temperature
+        if (!features.childLock) delete config.components.child_lock
+        if (!features.display) delete config.components.display
+        if (!features.bell) delete config.components.bell
+        if (!features.lightBrightness) delete config.components.light_brightness
+        if (!features.lightColor) delete config.components.light_color
 
         // power (0x1f7) - registered as humidifier-power; we wire bare state/command below
         this.addField(
@@ -310,7 +390,94 @@ export default class Device extends TLVDevice {
             })
         }
 
-        if (features.offTimer) this.addTimerField(config, 0x21b, 'off_timer', 'Sleep timer', 'mdi:bed-clock', 9)
+        if (features.swing) {
+            // air direction (0x189), model-specific table
+            this.addField(config, {
+                id: 0x189,
+                name: '',
+                comp: 'swing',
+                read_xform: (raw) => this.profile().swing?.toHa[raw] ?? 'unknown',
+                write_xform: (val) => this.profile().swing?.toClip[String(val).toLowerCase()],
+                write_attach: [0x1f7, 0x1f9],
+            })
+        }
+
+        if (features.temperature) {
+            // room temperature (0x1fd), wire value is °C×2 (verified: 49 → 24.5°C)
+            this.addField(config, {
+                id: 0x1fd,
+                name: '',
+                comp: 'temperature',
+                writable: false,
+                read_xform: (raw) => raw / 2,
+            })
+        }
+
+        if (features.childLock) {
+            // child lock (0x3a9: 0=OFF, 1=ON)
+            this.addField(config, {
+                id: 0x3a9,
+                name: '',
+                comp: 'child_lock',
+                read_xform: (raw) => (raw ? 'ON' : 'OFF'),
+                write_xform: (val) => (val === 'ON' ? 1 : 0),
+                write_attach: [0x1f7, 0x1f9],
+            })
+        }
+
+        if (features.display) {
+            // screen on/off (0x21f, inverted: 0=on, 1=off — verified by live capture)
+            this.addField(config, {
+                id: 0x21f,
+                name: '',
+                comp: 'display',
+                read_xform: (raw) => (raw === 0 ? 'ON' : 'OFF'),
+                write_xform: (val) => (val === 'ON' ? 0 : 1),
+            })
+        }
+
+        if (features.bell) {
+            // button sound (0x3a0, inverted: 0=on, 1=off — verified by live capture)
+            this.addField(config, {
+                id: 0x3a0,
+                name: '',
+                comp: 'bell',
+                read_xform: (raw) => (raw === 0 ? 'ON' : 'OFF'),
+                write_xform: (val) => (val === 'ON' ? 0 : 1),
+            })
+        }
+
+        if (features.lightBrightness) {
+            // bucket light brightness (0x185), wire value is %×2 (40..100 → 80..200)
+            this.addField(config, {
+                id: 0x185,
+                name: '',
+                comp: 'light_brightness',
+                read_xform: (raw) => raw / 2,
+                write_xform: (val) => Math.round(Number(val) * 2),
+            })
+        }
+
+        if (features.lightColor) {
+            // bucket light color (0x3e0), model-specific table
+            this.addField(config, {
+                id: 0x3e0,
+                name: '',
+                comp: 'light_color',
+                read_xform: (raw) => this.profile().lightColor?.toHa[raw] ?? 'unknown',
+                write_xform: (val) => this.profile().lightColor?.toClip[String(val).toLowerCase()],
+            })
+        }
+
+        if (features.offTimer)
+            this.addTimerField(
+                config,
+                0x21b,
+                'off_timer',
+                'Sleep timer',
+                'mdi:bed-clock',
+                features.offTimerMaxHours ?? 9,
+            )
 
         // Wire bare state_topic/command_topic (expected by humidifier platform) to our 'power' property
         const hum = (config.components as any).humidifier
