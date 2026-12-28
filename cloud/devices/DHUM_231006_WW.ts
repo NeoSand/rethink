@@ -12,8 +12,9 @@ import type * as TLV from '@/util/tlv'
  * traffic: mode 22 (the app's "맞춤"/Custom mode), air direction on 0x189,
  * temperature on 0x1fd (°C×2), child lock on 0x3a9, screen on 0x21f and button
  * sound on 0x3a0 (both inverted: 0=on), bucket light brightness on 0x185
- * (%×2) and color on 0x3e0. Bucket-full mirrors the 0x186 water level into
- * 0x2b2, and the app's timer UI caps the off timer at 8 hours.
+ * (% = wire − 100) and color on 0x3e0. Bucket-full reads waterTank.full on
+ * 0x186 (0=not full, non-zero=full), and the app's timer UI caps the off
+ * timer at 8 hours. No ionizer — the KR model.json has no such field.
  */
 export default class Device extends DhumDevice {
     static profile = defineDhumProfile({
@@ -34,7 +35,9 @@ export default class Device extends DhumDevice {
         lowFanClip: 2,
         combinedInitialResponse: true,
         features: {
-            ionizer: true,
+            // No ionizer/plasma field anywhere in the KR model.json — the unit
+            // physically has none; ON/OFF writes were silently ignored.
+            ionizer: false,
             uvNano: true,
             bucketLight: true,
             bucketFull: true,
@@ -52,14 +55,17 @@ export default class Device extends DhumDevice {
                 [3, 'Up-down'],
             ],
             lightColor: [
-                [0, 'Marine Blue'],
-                [1, 'Long Green'],
-                [2, 'Salmon Pink'],
-                [3, 'Lavender'],
-                [4, 'Sky'],
-                [5, 'Sunlight'],
-                [6, 'Magenta Pink'],
-                [7, 'White'],
+                // App list order == enum order (model mood enum starts at
+                // COLOR_TYPE_1 for value 0); confirmed live: v=7 renders
+                // magenta pink, which the app lists last.
+                [0, 'White'],
+                [1, 'Marine Blue'],
+                [2, 'Long Green'],
+                [3, 'Salmon Pink'],
+                [4, 'Lavender'],
+                [5, 'Sky'],
+                [6, 'Sunlight'],
+                [7, 'Magenta Pink'],
             ],
         },
     })

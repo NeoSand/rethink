@@ -57,7 +57,7 @@ describe(MODEL_ID, () => {
             components.fan_speed.options,
             FANS.map(([label]) => label),
         )
-        assert.ok(components.ionizer)
+        assert.ok(!components.ionizer)
         assert.ok(components.uv_nano)
         assert.ok(components.bucket_light)
         assert.ok(components.off_timer)
@@ -70,6 +70,7 @@ describe(MODEL_ID, () => {
         assert.ok(components.light_brightness)
         assert.deepEqual(components.swing.options, ['Space', 'Multi', 'Focus', 'Up-down'])
         assert.deepEqual(components.light_color.options, [
+            'White',
             'Marine Blue',
             'Long Green',
             'Salmon Pink',
@@ -77,7 +78,6 @@ describe(MODEL_ID, () => {
             'Sky',
             'Sunlight',
             'Magenta Pink',
-            'White',
         ])
         dev.drop()
     })
@@ -94,9 +94,10 @@ describe(MODEL_ID, () => {
         assert.equal(properties['fan_speed-'], 'auto')
         assert.equal(properties['humidifier-target_humidity'], 45)
         assert.equal(properties['humidifier-current_humidity'], 48)
-        assert.equal(properties['ionizer-'], 'ON')
+        assert.equal(properties['ionizer-'], undefined)
         assert.equal(properties['uv_nano-'], 'ON')
         assert.equal(properties['bucket_light-'], 'OFF')
+        assert.equal(properties['bucket_full-'], 'OFF') // 0x186=0 seeds the sensor
         assert.equal(properties['off_timer-'], 0)
         dev.drop()
     })
@@ -167,16 +168,16 @@ describe(MODEL_ID, () => {
         dev.processKeyValue(0x3a9, 1) // child lock on
         dev.processKeyValue(0x21f, 1) // display off (inverted)
         dev.processKeyValue(0x3a0, 1) // button sound off (inverted)
-        dev.processKeyValue(0x185, 120) // 60%
-        dev.processKeyValue(0x3e0, 3) // Lavender
-        dev.processKeyValue(0x2b2, 1) // bucket full mirror of 0x186
+        dev.processKeyValue(0x185, 120) // app's lowest step = 20%
+        dev.processKeyValue(0x3e0, 4) // Lavender
+        dev.processKeyValue(0x186, 1) // waterTank.full: 1 = full (stop)
 
         assert.equal(properties['temperature-'], 24.5)
         assert.equal(properties['swing-'], 'Focus')
         assert.equal(properties['child_lock-'], 'ON')
         assert.equal(properties['display-'], 'OFF')
         assert.equal(properties['bell-'], 'OFF')
-        assert.equal(properties['light_brightness-'], 60)
+        assert.equal(properties['light_brightness-'], 20)
         assert.equal(properties['light_color-'], 'Lavender')
         assert.equal(properties['bucket_full-'], 'ON')
         dev.drop()
@@ -194,7 +195,7 @@ describe(MODEL_ID, () => {
         ])
 
         dev.setProperty('light_brightness-', '60')
-        assert.deepEqual(writtenFields(thinq), [{ t: 0x185, v: 120 }])
+        assert.deepEqual(writtenFields(thinq), [{ t: 0x185, v: 160 }])
 
         dev.setProperty('display-', 'ON')
         assert.deepEqual(writtenFields(thinq), [{ t: 0x21f, v: 0 }])

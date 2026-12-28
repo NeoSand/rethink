@@ -34,7 +34,7 @@ export type DhumFeatures = {
     display?: boolean
     /** Button sound switch on 0x3a0, inverted: 0=on. */
     bell?: boolean
-    /** Bucket light brightness number on 0x185, wire value is %×2. */
+    /** Bucket light brightness number on 0x185; wire value is pct + 100 (live: 120..200 ↔ 20..100%). */
     lightBrightness?: boolean
     /** Bucket light color select on 0x3e0; table is model specific. */
     lightColor?: DhumEnumTable
@@ -448,13 +448,14 @@ export default class Device extends TLVDevice {
         }
 
         if (features.lightBrightness) {
-            // bucket light brightness (0x185), wire value is %×2 (40..100 → 80..200)
+            // bucket light brightness (0x185): live capture shows the app's
+            // 20/40/60/80/100% steps as wire 120/140/160/180/200 — wire = pct + 100.
             this.addField(config, {
                 id: 0x185,
                 name: '',
                 comp: 'light_brightness',
-                read_xform: (raw) => raw / 2,
-                write_xform: (val) => Math.round(Number(val) * 2),
+                read_xform: (raw) => Math.max(0, raw - 100),
+                write_xform: (val) => Math.round(Number(val)) + 100,
             })
         }
 
@@ -549,6 +550,14 @@ export default class Device extends TLVDevice {
         }
         // Mode-fan capability rows (0x2d7/0x2d8/0x2d9) repeat once per mode — not global state.
         if (k === 0x2d7 || k === 0x2d8 || k === 0x2d9) return
+        if (k === 0x186) {
+            // waterTank.full (model watertankFull_state_tlv_390): 0=not full,
+            // 1=full(stop), 2=full(fan keeps running) — anything non-zero is full.
+            // Live KR unit reports this on every state packet; 0x2b2 never appears.
+            this.raw_clip_state[k] = v
+            this.publishBucketFullState(v !== 0)
+            return
+        }
         if (k === 0x2b1) {
             this.raw_clip_state[k] = v
             if (v === BUCKET_EMPTIED_EVENT) this.publishBucketFullState(false)
