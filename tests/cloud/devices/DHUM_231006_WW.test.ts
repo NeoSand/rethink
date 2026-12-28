@@ -70,7 +70,7 @@ describe(MODEL_ID, () => {
         assert.ok(components.light_brightness)
         assert.ok(components.auto_dry)
         assert.equal(components.auto_dry.platform, 'select')
-        assert.deepEqual(components.auto_dry.options, ['Off', 'Step 1', '10 min', '30 min', '60 min', 'Smart'])
+        assert.deepEqual(components.auto_dry.options, ['Off', '10 min', '30 min', '60 min', 'Smart'])
         assert.ok(components.auto_dry_remaining)
         assert.deepEqual(components.swing.options, ['Space', 'Multi', 'Focus', 'Up-down'])
         assert.deepEqual(components.light_color.options, [
