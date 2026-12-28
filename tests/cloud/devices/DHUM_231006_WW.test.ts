@@ -70,7 +70,7 @@ describe(MODEL_ID, () => {
         assert.ok(components.light_brightness)
         assert.ok(components.auto_dry)
         assert.equal(components.auto_dry.platform, 'select')
-        assert.deepEqual(components.auto_dry.options, ['Off', '10 min', '30 min', '60 min', 'Smart'])
+        assert.deepEqual(components.auto_dry.options, ['Off', '10 min', '30 min', '60 min', 'Smart Dry'])
         assert.ok(components.auto_dry_remaining)
         assert.deepEqual(components.swing.options, ['Space', 'Multi', 'Focus', 'Up-down'])
         assert.deepEqual(components.light_color.options, [
@@ -119,7 +119,7 @@ describe(MODEL_ID, () => {
         dev.processKeyValue(0x20e, 4)
         assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], '60 min')
         dev.processKeyValue(0x20e, 253) // 스마트건조
-        assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], 'Smart')
+        assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], 'Smart Dry')
         dev.processKeyValue(0x225, 10) // drying countdown starts after power-off
         assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry_remaining-'], 10)
         dev.processKeyValue(0x20e, 0)
@@ -131,7 +131,7 @@ describe(MODEL_ID, () => {
         const { thinq, dev } = makeDevice()
 
         // Live-verified: the KR unit adopts HA-style single-TLV writes here.
-        dev.setProperty('auto_dry-', 'Smart')
+        dev.setProperty('auto_dry-', 'Smart Dry')
         assert.deepEqual(writtenFields(thinq), [{ t: 0x20e, v: 253 }])
         thinq.resetRecorder()
         dev.setProperty('auto_dry-', '10 min')
