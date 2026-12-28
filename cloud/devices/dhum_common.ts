@@ -39,9 +39,9 @@ export type DhumFeatures = {
     /** Bucket light color select on 0x3e0; table is model specific. */
     lightColor?: DhumEnumTable
     /**
-     * Auto-dry (패널 설정) sensor on 0x20e plus remaining minutes on 0x225.
-     * Read-only: autoDry is absent from the official ControlDevice write
-     * contract for these models, so no select/switch is exposed.
+     * Auto-dry select on 0x20e plus remaining-minutes sensor on 0x225.
+     * Writable despite the field's absence from the model.json write
+     * contract (verified live); the reported state can lag the write.
      */
     autoDry?: DhumEnumTable
     /** Off timer upper bound in hours (app UI limit); defaults to 9. */
@@ -202,11 +202,12 @@ export default class Device extends TLVDevice {
                     state_topic: '$this/temperature-',
                 },
                 auto_dry: {
-                    platform: 'sensor',
+                    platform: 'select',
                     unique_id: '$deviceid-auto_dry',
                     name: 'Auto dry',
                     icon: 'mdi:air-filter',
                     state_topic: '$this/auto_dry-',
+                    options: [...(this.profile().autoDry?.options ?? [])],
                 },
                 auto_dry_remaining: {
                     platform: 'sensor',
@@ -499,15 +500,18 @@ export default class Device extends TLVDevice {
         }
 
         if (features.autoDry) {
-            // auto-dry mode (0x20e): 0=off, 1..4=step, 253=smart. Panel-side
-            // setting — the official cloud contract has no write for it on
-            // this model family, so it is exposed read-only.
+            // auto-dry mode (0x20e): 0=off, 1..4=step, 253=smart. Writable:
+            // verified live against a KR unit — HA-style writes
+            // (send([1,1,2,1,1], [{t:0x20e,v}])) are adopted by the device,
+            // even though the field is absent from the model.json write
+            // contract. The cloud report of the change can lag the write by
+            // minutes, so HA may show the old option briefly.
             this.addField(config, {
                 id: 0x20e,
                 name: '',
                 comp: 'auto_dry',
-                writable: false,
                 read_xform: (raw) => this.profile().autoDry?.toHa[raw] ?? 'unknown',
+                write_xform: (val) => this.profile().autoDry?.toClip[String(val).toLowerCase()],
             })
             // remaining drying minutes (0x225); counts down after power-off,
             // 0 while running (model.json: airState.miscFuncState

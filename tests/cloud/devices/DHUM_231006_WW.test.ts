@@ -69,6 +69,8 @@ describe(MODEL_ID, () => {
         assert.ok(components.bell)
         assert.ok(components.light_brightness)
         assert.ok(components.auto_dry)
+        assert.equal(components.auto_dry.platform, 'select')
+        assert.deepEqual(components.auto_dry.options, ['Off', 'Step 1', '10 min', '30 min', '60 min', 'Smart'])
         assert.ok(components.auto_dry_remaining)
         assert.deepEqual(components.swing.options, ['Space', 'Multi', 'Focus', 'Up-down'])
         assert.deepEqual(components.light_color.options, [
@@ -122,6 +124,25 @@ describe(MODEL_ID, () => {
         assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry_remaining-'], 10)
         dev.processKeyValue(0x20e, 0)
         assert.equal(ha.devices[DEVICE_ID]!.properties['auto_dry-'], 'Off')
+        dev.drop()
+    })
+
+    test('auto dry select writes the enum to 0x20e', () => {
+        const { thinq, dev } = makeDevice()
+
+        // Live-verified: the KR unit adopts HA-style single-TLV writes here.
+        dev.setProperty('auto_dry-', 'Smart')
+        assert.deepEqual(writtenFields(thinq), [{ t: 0x20e, v: 253 }])
+        thinq.resetRecorder()
+        dev.setProperty('auto_dry-', '10 min')
+        assert.deepEqual(writtenFields(thinq), [{ t: 0x20e, v: 2 }])
+        thinq.resetRecorder()
+        dev.setProperty('auto_dry-', 'Off')
+        assert.deepEqual(writtenFields(thinq), [{ t: 0x20e, v: 0 }])
+        thinq.resetRecorder()
+
+        dev.setProperty('auto_dry-', 'not-a-mode')
+        assert.equal(thinq.outbox.length, 0)
         dev.drop()
     })
 
