@@ -2,8 +2,15 @@ import { Request, Response, Router } from 'express'
 import { Config } from '@/util/config'
 import { XMLParser, XMLBuilder, XMLValidator } from 'fast-xml-parser'
 import { Metadata } from '../thinq'
+import log from '@/util/logging'
 
 const XML_HEADER = '<?xml version="1.0" encoding="utf-8" standalone="yes"?>'
+
+// Diagnostic aid: when set, the unmodified request bodies of the ThinQ1 XML endpoints are kept on
+// the request (rawBody) and the report/diagmon payload is logged. The diagmon report is the
+// appliance's telemetry channel and its content is not publicly documented, so field integrations
+// have so far had no way to observe what it actually carries.
+const LOG_DIAGMON = !!process.env.RETHINK_LOG_DIAGMON
 
 const deviceMeta: Record<string, Metadata> = {}
 export function getDeviceMetadata(id: string) {
@@ -28,7 +35,9 @@ function xmlParser(req: Request, res: Response, next: () => void) {
 
     req.on('end', () => {
         if (!error) {
-            req.body = new XMLParser().parse(Buffer.concat(buffers))
+            const raw = Buffer.concat(buffers)
+            if (LOG_DIAGMON) (req as Request & { rawBody?: Buffer }).rawBody = raw
+            req.body = new XMLParser().parse(raw)
             next()
         }
     })
@@ -103,6 +112,15 @@ export function routes(config: Config) {
     })
 
     router.post('/lgehadm/report/diagmon', (req, res) => {
+        if (LOG_DIAGMON) {
+            const id = String(req.header('x-lgedm-deviceid') ?? 'unknown')
+            const raw = (req as Request & { rawBody?: Buffer }).rawBody
+            // Keep the entry searchable but bounded; full payloads are ~2-3KB anyway.
+            log(
+                'diagmon',
+                `${id} ${raw?.length ?? 0}B ${raw?.toString('utf-8').slice(0, 4000) ?? '(body not captured)'}`,
+            )
+        }
         res.end()
     })
 
