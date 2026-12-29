@@ -51,14 +51,17 @@ export default class Device extends DhumDevice {
             autoDry: [
                 // model.json airState.miscFuncState.autoDry (0x20e), labels
                 // corrected against live app traffic: Off → 0, 10 min → 2,
-                // 30 min → 3, 60 min → 4, 스마트건조 → 253. Value 1 (STEP1)
-                // is not offered by the KR app.
+                // 30 min → 3, 60 min → 4, 253 → the official 'Smart Dry'
+                // (lang pack @AP_DHUM_SMART_DRY, en). The model enum also
+                // defines value 1 (STEP1), but no app we can observe offers
+                // it, its @STEP1 key resolves in no language pack, and its
+                // meaning is unverifiable, so it stays out of the select:
+                // [1, 'Step 1'],
                 [0, 'Off'],
-                [1, 'Step 1'],
                 [2, '10 min'],
                 [3, '30 min'],
                 [4, '60 min'],
-                [253, 'Smart'],
+                [253, 'Smart Dry'],
             ],
             swing: [
                 [0, 'Space'],
