@@ -227,4 +227,44 @@ describe(MODEL_ID, () => {
         assert.deepEqual(writtenFields(thinq)[0], { t: 0x189, v: 2 })
         dev.drop()
     })
+
+    test('bucket notifications publish one final state, 0x2b1 never publishes (GEN-130)', () => {
+        const { ha, dev } = makeDevice()
+        const publishes: Array<[string, string | number]> = []
+        const orig = ha.publishProperty.bind(ha)
+        ha.publishProperty = (id: string, property: string, value: string | number | undefined) => {
+            publishes.push([property, value ?? 'None'])
+            orig(id, property, value)
+        }
+        const properties = ha.devices[DEVICE_ID]!.properties
+
+        // Full notify captured 2026-12-29T10:40:34.481Z from the live KR unit:
+        // 0x336=42, 0x186=1, 0x2b1=256, 0x2b2=1. The old code published
+        // ON→OFF→ON here (0x2b1=256 was misread as "emptied"), leaving a
+        // 0-second OK sandwich in the HA history.
+        dev.processKeyValue(0x336, 42)
+        dev.processKeyValue(0x186, 1)
+        dev.processKeyValue(0x2b1, 256)
+        dev.processKeyValue(0x2b2, 1)
+        assert.equal(properties['bucket_full-'], 'ON')
+        assert.deepEqual(
+            publishes.filter(([p]) => p === 'bucket_full-'),
+            [['bucket_full-', 'ON']],
+        )
+
+        // Emptied notify captured 2026-12-29T11:04:43.919Z: 0x186=0, 0x2b1=256,
+        // 0x2b2=0 — one clean OFF.
+        dev.processKeyValue(0x186, 0)
+        dev.processKeyValue(0x2b1, 256)
+        dev.processKeyValue(0x2b2, 0)
+        assert.equal(properties['bucket_full-'], 'OFF')
+        assert.deepEqual(
+            publishes.filter(([p]) => p === 'bucket_full-'),
+            [
+                ['bucket_full-', 'ON'],
+                ['bucket_full-', 'OFF'],
+            ],
+        )
+        dev.drop()
+    })
 })

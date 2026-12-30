@@ -13,9 +13,6 @@ import HADevice from './base'
  */
 const CAPS_ONLY_TAGS = new Set([0x2d5, 0x2d6, 0x336, 0x2e5, 0x2e6, 0x2da])
 
-/** Observed on bucket-empty notify when the tank is reinstalled (0x2b1=256, 0x2b2=0). */
-const BUCKET_EMPTIED_EVENT = 256
-
 export type DhumEnumTable = readonly (readonly [clipValue: number, label: string])[]
 
 export type DhumFeatures = {
@@ -603,17 +600,25 @@ export default class Device extends TLVDevice {
         if (k === 0x186) {
             // waterTank.full (model watertankFull_state_tlv_390): 0=not full,
             // 1=full(stop), 2=full(fan keeps running) — anything non-zero is full.
-            // Live KR unit reports this on every state packet; 0x2b2 never appears.
+            // Live KR unit reports this on every state packet and inside bucket
+            // notifications; 0x2b2 carries the same value there (captured
+            // 2026-12-29: full notify 0x186=1/0x2b2=1, empty notify 0x186=0/
+            // 0x2b2=0).
             this.raw_clip_state[k] = v
             this.publishBucketFullState(v !== 0)
             return
         }
         if (k === 0x2b1) {
+            // Notification marker, not state: 256 accompanies both the
+            // bucket-full and the bucket-emptied notifications captured from
+            // the live unit (2026-12-29), so it carries no full/not-full
+            // information. Store it, never publish from it (GEN-130).
             this.raw_clip_state[k] = v
-            if (v === BUCKET_EMPTIED_EVENT) this.publishBucketFullState(false)
             return
         }
         if (k === 0x2b2) {
+            // Mirrors 0x186 in bucket notifications (see above); some units
+            // (e.g. DHUM_056905_WW) send notifications with 0x2b2 but no 0x186.
             this.raw_clip_state[k] = v
             this.publishBucketFullState(v !== 0)
             return
